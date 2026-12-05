@@ -41,7 +41,7 @@ class Settings:
     SHEET_CACHE_SECONDS = int(_env("SHEET_CACHE_SECONDS", "300"))
 
     # --- Storage ---
-    DATABASE_URL = _env("DATABASE_URL", "sqlite:///./fishbot.db")
+    DATABASE_URL = _env("postgresql://neondb_owner:npg_RstD0GZ3HUBW@ep-misty-forest-be4dycoo-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require", "sqlite:///./fishbot.db")
 
     # --- Schedule ---
     TZ = ZoneInfo(_env("TIMEZONE", "Asia/Kolkata"))
