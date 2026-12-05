@@ -76,7 +76,19 @@ def extract_messages(payload: dict):
                 yield m.get("id", ""), m.get("from", ""), text, reply_id, t
 
 
+def extract_statuses(payload: dict):
+    for entry in payload.get("entry", []):
+        for change in entry.get("changes", []):
+            for st in change.get("value", {}).get("statuses", []) or []:
+                yield st.get("id", ""), st.get("status", ""), st.get("errors")
+
+
 def _process(payload: dict):
+    for sid, status, errors in extract_statuses(payload):
+        try:
+            jobs.on_status(sid, status, errors)
+        except Exception:
+            log.exception("Failed handling status %s", sid)
     for mid, phone, text, reply_id, mtype in extract_messages(payload):
         try:
             if mid and not orders.first_time_seen(mid):

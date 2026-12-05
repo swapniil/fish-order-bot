@@ -18,8 +18,11 @@ def handle(phone: str, text: str = "", reply_id: str = ""):
     phone = normalize_phone(phone)
     word = (text or "").strip().lower()
 
-    if phone == normalize_phone(settings.OWNER_WHATSAPP) and _owner_command(phone, word):
-        return
+    if phone == normalize_phone(settings.OWNER_WHATSAPP):
+        from . import jobs
+        jobs.resend_undelivered_reports()   # owner just opened the 24h window
+        if _owner_command(phone, word):
+            return
 
     hotel = hotel_by_phone(phone)
     if not hotel:

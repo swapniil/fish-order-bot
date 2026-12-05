@@ -2,7 +2,7 @@
 
 Hotels message your WhatsApp number, pick fish → cleaning style → kg, and can view, change or
 confirm their order until **11:00 PM IST**. At 11:00 PM orders lock. By **11:30 PM** you get a PDF
-on WhatsApp and by email with:
+on WhatsApp (email is optional and off by default) with:
 
 1. **Market purchase**: total kg per fish, with the cleaning-style split (e.g. Pomfret 3 kg = Head cut 1 + Full cut 2)
 2. **Cleaning list**: kg per fish and style
@@ -67,10 +67,11 @@ copy the link into `SHEET_FISH_CSV_URL`. Repeat for *Hotels* → `SHEET_HOTELS_C
 Changes show up in the bot within 5 minutes.
 ⚠️ A published link is readable by anyone who has it (it contains hotel phone numbers). Don't share it.
 
-### 3. Gmail for the email report
-Turn on 2-Step Verification, then create an **App Password** at
+### 3. Email report (optional – skip for now)
+The bot works without email. To add it later: turn on 2-Step Verification, then create an **App Password** at
 [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
 `SMTP_USER` = your Gmail address, `SMTP_PASSWORD` = the 16-letter app password, `OWNER_EMAIL` = where reports go.
+Leave these three empty and no email is sent.
 
 ### 4. Free database
 Create a free Postgres at [neon.tech](https://neon.tech) (region: Singapore/Mumbai). Copy the connection
@@ -80,8 +81,7 @@ string into `DATABASE_URL`. (Render's own disk is wiped on every restart, so ord
 1. Put this folder in a **private** GitHub repo.
 2. [render.com](https://render.com) → **New → Blueprint** → pick the repo (uses `render.yaml`).
 3. Fill in the environment variables: `WA_TOKEN`, `WA_APP_SECRET`, `DATABASE_URL`, `OWNER_WHATSAPP`
-   (e.g. `918999363856`), `OWNER_EMAIL`, `SMTP_USER`, `SMTP_PASSWORD`, `SHEET_FISH_CSV_URL`,
-   `SHEET_HOTELS_CSV_URL`. `WA_VERIFY_TOKEN` and `CRON_SECRET` are generated; open them to copy.
+   (e.g. `918999363856`), `SHEET_FISH_CSV_URL`, `SHEET_HOTELS_CSV_URL`. `WA_VERIFY_TOKEN` and `CRON_SECRET` are generated; open them to copy.
 4. After deploy, open `https://<your-app>.onrender.com/` – you should see `{"ok": true, ...}`.
 
 ### 6. Connect the webhook
@@ -103,15 +103,21 @@ From the owner phone send **summary**, then **report** to get a draft PDF.
 ---
 
 ## The 24-hour rule (important for the 11:30 PM WhatsApp report)
-WhatsApp lets a business send free-form messages only within 24 hours of the person's last message.
-- Hotels that ordered today are always inside that window, so confirmations and the "closed" notice work.
-- **The owner** must message the bot at least once a day (e.g. send `summary` in the evening),
-  **or** create an approved *Utility* template so the PDF can be sent any time:
-  WhatsApp Manager → **Message templates → Create** → Category *Utility*, name `daily_order_report`,
-  language English, **Header: Document**, body e.g. "Tonight's consolidated fish order report is attached."
-  Once approved, set `WA_REPORT_TEMPLATE=daily_order_report`. (About ₹0.12 per message.)
-- Same for reminders to hotels that haven't messaged in 24h: template `order_reminder` → `WA_REMINDER_TEMPLATE`.
-- The **email** report always works regardless.
+WhatsApp lets a business send a normal message to a person only if that person messaged the business
+in the **last 24 hours**. This matters for the owner, who receives the report:
+
+- **Easiest:** send the bot any message (e.g. `summary`) once every evening, before 11:30 PM.
+  The report then always arrives at 11:30 PM.
+- **Safety net (built in):** if the report couldn't be delivered, the bot notices (WhatsApp tells it
+  the message wasn't delivered) and **resends it automatically the next time you message the bot**,
+  e.g. when you say "hi" in the morning.
+- **Permanent fix (recommended once live):** create an approved *Utility* template so the report can be
+  sent any time: WhatsApp Manager → **Message templates → Create** → Category *Utility*, name
+  `daily_order_report`, language English, **Header: Document**, body e.g. "Tonight's consolidated fish
+  order report is attached." Once approved, set `WA_REPORT_TEMPLATE=daily_order_report`. (About ₹0.12 per message.)
+- Hotels that ordered today are always inside their window, so their confirmations and the "closed"
+  notice always work. Reminders to hotels that haven't written in 24h need a template too
+  (`order_reminder` → `WA_REMINDER_TEMPLATE`).
 
 ## Settings
 | Variable | Default | Meaning |

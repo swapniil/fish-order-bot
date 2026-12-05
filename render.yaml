@@ -26,15 +26,10 @@ services:
         sync: false
       - key: OWNER_WHATSAPP
         sync: false
-      - key: OWNER_EMAIL
-        sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
       - key: SHEET_FISH_CSV_URL
         sync: false
       - key: SHEET_HOTELS_CSV_URL
         sync: false
       - key: BUSINESS_NAME
         value: Fish Supply
+      # Optional email report (add later): OWNER_EMAIL, SMTP_USER, SMTP_PASSWORD

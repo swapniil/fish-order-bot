@@ -76,11 +76,12 @@ def close_orders(force: bool = False) -> dict:
     return {"closed": day, "notified": notified}
 
 
-def send_report(force: bool = False, reason: str = "scheduled") -> dict:
-    day = orders.order_date()
+def send_report(force: bool = False, reason: str = "scheduled", day: str | None = None) -> dict:
+    today = orders.order_date()
+    day = day or today
     if not force and orders.job_done("report", day):
         return {"skipped": "already sent"}
-    if not orders.job_done("close", day) and orders.now_local().time() >= settings.CUTOFF:
+    if day == today and not orders.job_done("close", day) and orders.now_local().time() >= settings.CUTOFF:
         close_orders()
     final = orders.job_done("close", day)
     pdf = build_pdf(day, final=final)
@@ -92,22 +93,28 @@ def send_report(force: bool = False, reason: str = "scheduled") -> dict:
         try:
             media_id = client().upload_media(pdf, filename)
             try:
-                client().document(settings.OWNER_WHATSAPP, media_id, filename, caption)
+                if reason == "resend":
+                    client().text(settings.OWNER_WHATSAPP, "📄 Here is the order report that could not be delivered earlier.")
+                resp = client().document(settings.OWNER_WHATSAPP, media_id, filename, caption)
                 result["whatsapp"] = "document"
+                if final:
+                    _remember_report_message(day, resp)
             except WhatsAppError as e:
                 if e.code in REENGAGE_CODES and settings.WA_REPORT_TEMPLATE:
-                    client().template(settings.OWNER_WHATSAPP, settings.WA_REPORT_TEMPLATE, settings.WA_TEMPLATE_LANG, [
+                    resp = client().template(settings.OWNER_WHATSAPP, settings.WA_REPORT_TEMPLATE, settings.WA_TEMPLATE_LANG, [
                         {"type": "header", "parameters": [
                             {"type": "document", "document": {"id": media_id, "filename": filename}}]},
                     ])
                     result["whatsapp"] = "template"
+                    if final:
+                        _remember_report_message(day, resp)
                 else:
                     raise
         except Exception as e:
             log.exception("WhatsApp report failed")
             result["whatsapp"] = f"failed: {e}"
 
-    if settings.OWNER_EMAIL:
+    if settings.OWNER_EMAIL and settings.SMTP_PASSWORD:  # email is optional
         try:
             send_email(f"Fish orders for {day}" + ("" if final else " (draft)"), caption.replace("*", ""), pdf, filename)
             result["email"] = "sent"
@@ -119,6 +126,43 @@ def send_report(force: bool = False, reason: str = "scheduled") -> dict:
     if final and reason == "scheduled" and delivered:
         orders.mark_job("report", day, str(result))
     return result
+
+
+# ---- making sure the owner actually receives the report ----
+# WhatsApp accepts a message first and reports delivery later via a "status" webhook. If the owner
+# hasn't messaged the bot in the last 24h (and no template is set up), delivery fails silently.
+# So we remember the report's message id, mark it delivered when WhatsApp confirms, and otherwise
+# resend it automatically the next time the owner sends the bot any message.
+
+def _remember_report_message(day, resp):
+    try:
+        wamid = resp["messages"][0]["id"]
+    except Exception:
+        return
+    orders.mark_job("report_msg", day, wamid, replace=True)
+
+
+def on_status(message_id: str, status: str, errors: list | None = None):
+    day = orders.find_job_day("report_msg", message_id)
+    if not day:
+        return
+    if status in ("delivered", "read"):
+        orders.mark_job("report_delivered", day, status)
+    elif status == "failed":
+        log.warning("Report for %s was not delivered to the owner: %s", day, errors)
+
+
+def resend_undelivered_reports() -> list[str]:
+    """Called when the owner messages the bot: their 24h window is open now."""
+    sent = []
+    for day in orders.recent_job_days("report", limit=2):
+        if orders.job_done("report_delivered", day) or orders.job_done("report_resent", day):
+            continue
+        orders.mark_job("report_resent", day)
+        r = send_report(force=True, reason="resend", day=day)
+        if r.get("whatsapp") in ("document", "template"):
+            sent.append(day)
+    return sent
 
 
 def tick(now: datetime | None = None) -> dict:

@@ -168,7 +168,23 @@ def job_done(job, day) -> bool:
         return c.execute(select(job_runs).where(and_(job_runs.c.job == job, job_runs.c.order_date == day))).first() is not None
 
 
-def mark_job(job, day, detail=""):
+def mark_job(job, day, detail="", replace=False):
+    cond = and_(job_runs.c.job == job, job_runs.c.order_date == day)
     with engine().begin() as c:
-        if not c.execute(select(job_runs).where(and_(job_runs.c.job == job, job_runs.c.order_date == day))).first():
+        if not c.execute(select(job_runs).where(cond)).first():
             c.execute(insert(job_runs).values(job=job, order_date=day, detail=detail))
+        elif replace:
+            c.execute(update(job_runs).where(cond).values(detail=detail, ran_at=utcnow()))
+
+
+def find_job_day(job, detail) -> str | None:
+    with engine().connect() as c:
+        r = c.execute(select(job_runs.c.order_date).where(and_(job_runs.c.job == job, job_runs.c.detail == detail))).first()
+    return r.order_date if r else None
+
+
+def recent_job_days(job, limit=2) -> list[str]:
+    with engine().connect() as c:
+        return [r.order_date for r in c.execute(
+            select(job_runs.c.order_date).where(job_runs.c.job == job)
+            .order_by(job_runs.c.order_date.desc()).limit(limit))]

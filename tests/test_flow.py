@@ -142,6 +142,7 @@ def test_cutoff_reminder_close_and_report(setup, monkeypatch):
     emails = []
     monkeypatch.setattr(jobs, "send_email", lambda *a, **k: emails.append(a))
     monkeypatch.setattr(settings, "OWNER_EMAIL", "owner@example.com")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
     set_time(23, 30)
     out = jobs.tick()
     assert out["report"]["whatsapp"] == "document" and out["report"]["email"] == "sent"
@@ -187,3 +188,35 @@ def test_pdf_builds(setup, tmp_path):
     pdf = build_pdf("2026-12-05")
     assert pdf[:4] == b"%PDF"
     (tmp_path / "r.pdf").write_bytes(pdf)
+
+
+def test_report_resent_when_owner_writes_if_not_delivered(setup):
+    say(H1, rid="M:ADD"); say(H1, rid="F:Crab"); say(H1, "5")
+    set_time(23, 30)
+    out = jobs.tick()
+    assert out["report"]["whatsapp"] == "document" and out["report"]["email"] is None  # email not set up
+    first_id = setup.sent[-1]  # document
+    docs = lambda: [m for m in setup.sent if m["kind"] == "document"]
+    assert len(docs()) == 1
+    # No "delivered" status came back (owner outside 24h window). Next morning owner says hi:
+    set_time(7, 0, day=6)
+    say(settings.OWNER_WHATSAPP, "hi")
+    assert len(docs()) == 2 and docs()[-1]["filename"] == "fish-orders-2026-12-05.pdf"
+    say(settings.OWNER_WHATSAPP, "summary")       # only resent once
+    assert len(docs()) == 2
+
+
+def test_report_not_resent_after_delivered_status(setup):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    say(H1, rid="M:ADD"); say(H1, rid="F:Crab"); say(H1, "5")
+    set_time(23, 30)
+    jobs.tick()
+    wamid = f"fake.{len(setup.sent)}"
+    status = {"entry": [{"changes": [{"value": {"statuses": [{"id": wamid, "status": "delivered"}]}}]}]}
+    with TestClient(app) as c:
+        c.post("/webhook", json=status)
+    assert orders.job_done("report_delivered", "2026-12-05")
+    set_time(7, 0, day=6)
+    say(settings.OWNER_WHATSAPP, "summary")
+    assert len([m for m in setup.sent if m["kind"] == "document"]) == 1
