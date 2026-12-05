@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: fish-order-bot
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: TIMEZONE
+        value: Asia/Kolkata
+      - key: WA_PHONE_NUMBER_ID
+        value: "1574561152387742"
+      - key: WA_TOKEN
+        sync: false
+      - key: WA_APP_SECRET
+        sync: false
+      - key: WA_VERIFY_TOKEN
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: OWNER_WHATSAPP
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SHEET_FISH_CSV_URL
+        sync: false
+      - key: SHEET_HOTELS_CSV_URL
+        sync: false
+      - key: BUSINESS_NAME
+        value: Fish Supply
